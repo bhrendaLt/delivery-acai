@@ -17,3 +17,55 @@ O `Carrinho` (e o `std::vector` na demonstração do acervo) detém a posse excl
 
 ## Registro de uso de Assistente de IA
 Foi utilizado o assistente Gemini para estruturar os arquivos de configuração do CMake/Makefile, revisar as flags estritas de compilação (`-Wconversion`, `-Wold-style-cast`) e conferir as asserções de `<type_traits>` em `contrato.hpp`. Durante a montagem, foi necessário corrigir manualmente cortes de colagem no `CMakeLists.txt`, remover uma pasta duplicada criada no clone inicial e validar que a saída final de `make verifica` imprimisse exatamente `vivos=0`.
+---
+
+## Unidade III
+
+### 5. Por que a sua classe virou um template?
+A antiga coleção `Carrinho` era especializada exclusivamente para ponteiros de itens do cardâpio, mas a operação da Açaí&Cia também precisa manter listas encapsuladas de registros operacionais do turno (como eventos de abertura de caixa e auditoria de cupons) sem duplicar a lógica de armazenamento e formataãão. Generalizar para `Colecao<T>` elimina a necessidade de escrever e manter duas ou três classes de coleção idênticas mudando apenas o tipo armazenado.
+
+### 6. Qual a razão de domínio de cada restrição?
+- **`!std::is_reference_v<T>`:** A coleção do sistema de delivery é dona dos dados enfileirados entre etapas do atendimento; armazenar referências criaria referências pendentes assim que o escopo de origem terminasse.
+- **`!std::is_arithmetic_v<T>`:** No domínio da Açaí&Cia, listas operacionais representam produtos vendáveis ou registros auditáveis identificáveis, nunca números primitivos isolados sem contexto de negócio.
+
+### 7. Por que cada operação de erro tem a forma que tem?
+- **`std::optional<double>` (`buscarDescontoCupom`):** Consultar um código promocional que pode não existir é uma resposta esperada no fluxo de checkout — quem chama apenas verifica se há desconto para aplicar ou segue com o preço integral.
+- **`std::variant<std::unique_ptr<AcaiMontado>, MotivoRecusaPedido>` (`interpretarPedidoAcai`):** Na montagem de uma tigela, o atendente ou interface precisa saber exatamente qual regra falhou (nome vazio, volume fora da faixa, preço inválido ou excesso de complementos) para orientar o cliente a corrigir o pedido.
+- **Exceção (`exigirPedidoAcai` / `ErroPedidoInvalido`):** Quando um fluxo interno exige um pedido já validado para prosseguir e recebe dados inválidos, não há valor válido a devolver; interromper o fluxo desenrolando a pilha impede o registro de pedidos corrompidos.
+
+### 8. Por que a base do CRTP não é virtual, e por que o construtor é protegido?
+`ContadorInstancias<T>` não é uma abstração polimórfica usada para manipular objetos heterogêneos via ponteiro base, então não precisa pagar o custo de tabela virtual (`vptr`) nem de destrutor virtual. O construtor, o construtor de cópia e o destrutor são `protected` para impedir que código externo instancie contadores avulsos fora das classes concretas do cardápio que realmente devem ser contabilizadas.
+
+### O que o compilador disse (Quebras V1)
+
+#### Quebra 1 — Instanciação com `T` proibido (`Colecao<int>`)
+Disparou o segundo `static_assert` (`!std::is_arithmetic_v<T>`) na definição de `Colecao<T>`:
+```text
+/home/brenda/delivery-acai/include/delivery/colecao.hpp: In instantiation of ‘c��, delivery::Colecao<int>’:
+/home/brenda/delivery-acai/src/main.cpp:76:58:   required from here
+   76 | g_operacoes; Colecao<int> quebra1;
+      |                           ^~~~~~~
+/home/brenda/delivery-acai/include/delivery/colecao.hpp:17:25: error: static assertion failed: Colecao<T> do dominio Acai&Cia nao armazena numeros primitivos soltos; use itens ou registros textuais.
+   17 |    static_assert(!std::is_arithmetic_v<T>,
+      |                   ~~~~~^~~~~~~~~~~~~~~~~~~~~
+/home/brenda/delivery-acai/include/delivery/colecao.hpp:17:25: note: ‘!(bool)std::is_arithmetic_v<int>’ evaluates to false
+```
+
+#### Quebra 2 — Troca de `if constexpr` por `if` comum
+Sem `if constexpr`, o compilador tenta compilar ambos os ramos para cada `T`: para `T = std::unique_ptr<ItemCardapio>` falha o ramo `oss << "- Registro: " << item`, e para `T = std::string` falha o ramo `item->resumo_pedido()`:
+```text
+/home/brenda/delivery-acai/include/delivery/colecao.hpp: In instantiation of ‘std::string delivery::Colecao<T>::resumoItens() const [with T = std::unique_ptr<delivery::ItemCardapio>; std::string = std::__cxx11::basic_string<char>]’:
+/home/brenda/delivery-acai/include/delivery/colecao.hpp:40:39: error: no match for ‘operator<<’ (operand types are ‘std::basic_ostream<char>’ and ‘const std::unique_ptr<delivery::ItemCardapio>’)
+   40 |  oss << "- Registro: " << item << "\n";
+      |  ~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+
+/home/brenda/delivery-acai/include/delivery/colecao.hpp: In instantiation of ‘std::string delivery::Colecao<T>::resumoItens() const [with T = std::__cxx11::basic_string<char>; std::string = std::__cxx11::basic_string<char>]’:
+/home/brenda/delivery-acai/include/delivery/colecao.hpp:38:32: error: base operand of ‘->’ has non-pointer type ‘const std::__cxx11::basic_string<char>’
+   38 |         oss << "- " << item->resumo_pedido() << "\n";
+      |                        ^~~~
+```
+
+#### Quebra 3 — Novo valor em `MotivoRecusaPedido` sem tratamento no `switch`
+Ao adicionar `ItemIndisponivel = 5` no `enum class MotivoRecusaPedido` sem cobri­-lo no `switch` de `descrever`, o portão de avisos barrou a compilação com `[-Werror=switch]`:
+```text
+/home/brenda/delivery-acai/src/erros.cpp: In function ‘std::str
