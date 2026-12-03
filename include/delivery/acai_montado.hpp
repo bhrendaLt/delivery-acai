@@ -1,6 +1,7 @@
 #ifndef DELIVERY_ACAI_MONTADO_HPP
 #define DELIVERY_ACAI_MONTADO_HPP
 
+#include "delivery/contador_instancias.hpp"
 #include "delivery/item_cardapio.hpp"
 #include "delivery/personalizavel.hpp"
 
@@ -10,27 +11,21 @@
 
 namespace delivery {
 
-class AcaiMontado final : public ItemCardapio, public Personalizavel {
+class AcaiMontado final : public ItemCardapio,
+                          public Personalizavel,
+                          public ContadorInstancias<AcaiMontado> {
 private:
     int volume_ml_;
-    double preco_por_complemento_;
     std::vector<std::string> complementos_;
 
-    static int vivos_;
-    static int criados_;
-
 public:
-    AcaiMontado(std::string nome, double preco_base, int volume_ml, double preco_por_complemento);
-    ~AcaiMontado() override;
-
-    double calcular_preco() const override;
-    std::string descricao_detalhada() const override;
+    AcaiMontado(std::string nome, double preco_base, int volume_ml);
 
     void adicionar_complemento(const std::string& complemento) override;
     std::size_t quantidade_complementos() const noexcept override;
 
-    static int vivos() noexcept;
-    static int criados() noexcept;
+    double calcular_preco() const override;
+    std::string descricao_detalhada() const override;
 };
 
 } // namespace delivery
