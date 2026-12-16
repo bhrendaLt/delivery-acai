@@ -13,7 +13,7 @@ Este documento registra as decisões de arquitetura tomadas na Unidade III para 
    - Contrato abstrato em C++ padrão (`virtual std::string resumoLinha() const = 0;`) usado pela camada gráfica para renderizar itens do carrinho sem acoplar widgets a detalhes internos das entidades.
 3. **Camada de Apresentação Qt 6 (`delivery_gui`):**
    - `gui::JanelaAcai` herda de `QWidget` (primeira base, obrigatória para o `moc`) e de `delivery::Apresentavel`.
-   - Utiliza `QFormLayout`, `QComboBox`, `QSpinBox`, `QCheckBox`, `QListWidget`, `QPushButton`, `QLabel` e `QMessageBox` para captura de pedidos e feedback visual de validações e exceções do domínio.
+   - Utiliza `QVBoxLayout` e `QHBoxLayout` aninhados, `QLineEdit`, `QPushButton`, `QListWidget`, `QLabel` e `QMessageBox` para captura de pedidos e feedback visual de validações (`std::variant`) e exceções do domínio.
 
 ---
 
@@ -77,3 +77,22 @@ Este documento registra as decisões de arquitetura tomadas na Unidade III para 
 
 - **Modo completo (`cmake -B build -DBUILD_GUI=ON`):** Gera `libdelivery_lib.a`, `delivery_app` (CLI) e `delivery_gui` (Qt 6) sem nenhum warning sob `-Wall -Wextra -Wpedantic -Werror`.
 - **Modo headless (`cmake -B build -DBUILD_GUI=OFF` / `make sem_gui`):** Ignora `find_package(Qt6)` e compila apenas `libdelivery_lib.a` e `delivery_app`, comprovando a independência total do domínio.
+
+---
+
+## 4. Unidade III — O Segundo Front-End (Bloco E)
+
+### 9. O que mudou de lugar no seu código para que a GUI fosse possível?
+Para desacoplar a apresentação do núcleo, o contrato de exibição textual (`delivery::Apresentavel`) e a função de tradução dos motivos de recusa (`std::variant`) foram consolidados na biblioteca `delivery_lib` (`include/delivery/`), deixando no `src/main.cpp` apenas o loop de leitura/escrita de console (`std::cin`/`std::cout`). Com isso, tanto o executável de terminal (`delivery_app`) quanto a janela gráfica (`delivery_gui`) consomem as mesmas regras de negócio, exceções e formatação de itens sem duplicar lógica de domínio.
+
+### 10. Como se liga e desliga a GUI, e o que acontece com o `find_package` quando ela está desligada?
+A interface gráfica é controlada pela opção `BUILD_GUI` no `CMakeLists.txt`: usa-se `cmake -B build -DBUILD_GUI=ON && cmake --build build` para compilar o núcleo, o terminal e a GUI, e `cmake -B build-sem-gui -DBUILD_GUI=OFF && cmake --build build-sem-gui` (ou `make sem_gui`) para compilar apenas o núcleo e o terminal. Quando `BUILD_GUI=OFF`, todo o bloco condicional `if(BUILD_GUI)` é ignorado — logo, `find_package(Qt6 REQUIRED COMPONENTS Widgets)`, `CMAKE_AUTOMOC` e o alvo `delivery_gui` sequer são avaliados, permitindo compilar o projeto em máquinas sem Qt instalado.
+
+### 11. O Qt cria widgets com `new` e você não escreve `delete`. Isso contradiz o que você aprendeu sobre posse?
+Não contradiz, pois o Qt adota uma disciplina determinística de posse baseada na árvore de objetos (`QObject`): ao passar `this` (a `JanelaAcai`) como pai dos layouts e widgets filhos criados com `new`, a janela assume a posse exclusiva deles e os destrói automaticamente em cascata no seu destrutor. No projeto, a fronteira de posse é nítida: a `JanelaAcai` é dona dos widgets da interface via árvore de objetos do Qt, o `Carrinho` e a `Colecao<T>` são donos das entidades de domínio via ponteiros inteligentes (`std::unique_ptr`), e a ponte entre os dois lados (`delivery::Apresentavel::resumoLinha()`) devolve apenas uma `std::string` por valor, sem transferir posse entre camadas.
+
+### 12. O Qt proíbe duas bases `QObject` em vez de resolvê-las com herança virtual. Por quê?
+Porque um `QObject` não representa apenas dados compartilháveis, mas uma identidade única na árvore de objetos: ele possui `objectName`, um único ponteiro de pai (`parent()`), uma lista própria de filhos (`children()`), meta-objeto (`QMetaObject`) e conexões de sinais/slots. Mesmo que a herança virtual unificasse a subestrutura em memória, a classe resultante continuaria tentando fundir duas identidades incompatíveis de janela/widget (`QWidget` e `QLabel`), tornando ambíguo quem é o pai, qual geometria prevalece e qual meta-objeto responde aos sinais. Por isso o Qt proíbe herança múltipla de `QObject` e exige composição.
+
+### Uso de Assistente de IA
+Foi utilizado o assistente Gemini para revisar a estrutura do `CMakeLists.txt` (isolamento do bloco `BUILD_GUI` e flags `-Werror`), estruturar os layouts/widgets da `JanelaAcai` em Qt 6 sem arquivos `.ui` e validar os testes em ambiente *headless* (`QT_QPA_PLATFORM=offscreen` devido a falha no WSLg local). Durante o processo, o assistente chegou a sugerir caminhos de diretório inexistentes (`include/core/` em vez de `include/delivery/`) no `README.md`, o que foi corrigido antes da entrega.
