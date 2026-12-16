@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -29,6 +30,13 @@ public:
 
     void adicionar(T item) {
         this->push_back(std::move(item));
+    }
+
+    const T& em(std::size_t indice) const {
+        if (indice >= this->size()) {
+            throw std::out_of_range("Indice fora dos limites da Colecao<T>.");
+        }
+        return (*this)[indice];
     }
 
     std::string resumoItens() const {

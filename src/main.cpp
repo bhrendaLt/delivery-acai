@@ -1,4 +1,5 @@
 #include "delivery/acai_montado.hpp"
+#include "delivery/apresentavel.hpp"
 #include "delivery/carrinho.hpp"
 #include "delivery/colecao.hpp"
 #include "delivery/contrato.hpp"
@@ -10,7 +11,19 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
+
+namespace {
+
+class PainelTerminal final : public delivery::Apresentavel {
+public:
+    void atualizar_exibicao(std::size_t total_itens, std::string_view status) override {
+        std::cout << "[Terminal] Fila=" << total_itens << " | Status: " << status << "\n";
+    }
+};
+
+} // namespace
 
 int main() {
     using namespace delivery;
@@ -52,7 +65,7 @@ int main() {
         pedido += std::move(tigela);
         pedido += std::move(picole);
 
-        std::cout << pedido;
+        std::cout << pedido << "\n";
     }
 
     std::cout << "=== 3. os contadores ===\n";
@@ -69,9 +82,11 @@ int main() {
 
     std::cout << "=== 4. os templates ===\n";
     {
+        PainelTerminal painel;
         Colecao<std::unique_ptr<ItemCardapio>> fila_preparo;
         fila_preparo.adicionar(std::make_unique<AcaiMontado>("Tigela Express 300ml", 13.00, 300));
         fila_preparo.adicionar(std::make_unique<Picole>("Picolé Cremoso", 5.50, "Coco", true));
+        painel.atualizar_exibicao(fila_preparo.size(), "Fila carregada no terminal");
 
         Colecao<std::string> log_operacoes;
         log_operacoes.adicionar("Abertura do caixa Acai&Cia");

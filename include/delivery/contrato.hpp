@@ -2,6 +2,7 @@
 #define DELIVERY_CONTRATO_HPP
 
 #include "delivery/acai_montado.hpp"
+#include "delivery/apresentavel.hpp"
 #include "delivery/carrinho.hpp"
 #include "delivery/colecao.hpp"
 #include "delivery/contador_instancias.hpp"
@@ -23,6 +24,8 @@ static_assert(!std::is_copy_constructible_v<delivery::ItemCardapio>,
               "R5: ItemCardapio nao pode ser copiavel por valor.");
 static_assert(std::is_abstract_v<delivery::Personalizavel> && sizeof(delivery::Personalizavel) == sizeof(void*),
               "R6: Personalizavel deve ser interface pura sem atributos.");
+static_assert(std::is_abstract_v<delivery::Apresentavel> && sizeof(delivery::Apresentavel) == sizeof(void*),
+              "C4: Apresentavel deve ser interface pura sem atributos.");
 static_assert(!std::is_abstract_v<delivery::AcaiMontado> && std::is_final_v<delivery::AcaiMontado>,
               "R7: AcaiMontado deve ser concreta e final.");
 static_assert(!std::is_abstract_v<delivery::Picole> && std::is_final_v<delivery::Picole>,
